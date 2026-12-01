@@ -4,127 +4,138 @@ declare(strict_types=1);
 
 namespace Grobitec\ContaoBackendButtonsBundle\EventListener;
 
-use Contao\Config;
 use Contao\CoreBundle\DependencyInjection\Attribute\AsHook;
+use Contao\CoreBundle\Routing\ScopeMatcher;
+use Grobitec\ContaoBackendButtonsBundle\Service\BackendOperationsService;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * loadDataContainer-Hook Listener.
  *
- * Wird nach dem DefaultOperationsListener (Priorität 200) ausgeführt,
- * damit die Standard-Operationen bereits vorhanden sind.
+ * Wird mit niedriger Priorität (-512) ausgeführt – also NACH dem
+ * DefaultOperationsListener (200), NACH Drittanbieter-Hooks (Standard 0)
+ * und NACH dem DefaultLabelsListener (-255).
  *
- * Liest die Konfiguration aus tl_settings und setzt 'primary' => true
- * auf die Operationen, die der Benutzer als direkt sichtbar konfiguriert hat.
+ * Dadurch sind sowohl sämtliche Contao-Standard-Operationen als auch eigene
+ * Operationen anderer Erweiterungen samt deren Übersetzungen bereits vorhanden.
+ *
+ * 1. Erstellt vor jeder Änderung einen Snapshot der nativen Operationen.
+ * 2. Wendet für konfigurierte Tabellen die gewünschte Sichtbarkeit ('primary' => true/false)
+ *    auf alle Operationen an – sowohl für Core- als auch für Drittanbieter-Tabellen.
  */
-#[AsHook('loadDataContainer', priority: 100)]
+#[AsHook('loadDataContainer', priority: -512)]
 class BackendButtonsListener
 {
-    /**
-     * Zuordnung: Feldname in tl_settings → Tabellenname.
-     *
-     * Definiert, welche Tabellen von dieser Erweiterung unterstützt werden
-     * und unter welchem Feldnamen die Konfiguration gespeichert ist.
-     */
-    private const TABLE_FIELD_MAP = [
-        'gtBtnPages'        => 'tl_page',
-        'gtBtnArticles'     => 'tl_article',
-        'gtBtnContent'      => 'tl_content',
-        'gtBtnNewsArchives' => 'tl_news_archive',
-        'gtBtnNews'         => 'tl_news',
-        'gtBtnCalendars'    => 'tl_calendar',
-        'gtBtnEvents'       => 'tl_calendar_events',
-        'gtBtnMembers'      => 'tl_member',
-        'gtBtnFaq'          => 'tl_faq',
-        'gtBtnFiles'        => 'tl_files',
-    ];
-
-    /**
-     * Invertierte Zuordnung: Tabellenname → Feldname in tl_settings.
-     * Wird beim ersten Aufruf aufgebaut.
-     */
-    private static array|null $reverseMap = null;
+    public function __construct(
+        private readonly BackendOperationsService $operationsService,
+        private readonly ScopeMatcher $scopeMatcher,
+        private readonly RequestStack $requestStack,
+    ) {
+    }
 
     public function __invoke(string $table): void
     {
-        // Reverse-Map aufbauen (einmalig)
-        if (null === self::$reverseMap) {
-            self::$reverseMap = array_flip(self::TABLE_FIELD_MAP);
-            
-            // CSS für das Abschneiden/Ausblenden der Icons bei Platzmangel injizieren
-            if (defined('TL_MODE') && TL_MODE === 'BE') {
-                $GLOBALS['TL_HEAD'][] = '<style>
-                    .tl_listing .operations > ul {
-                        display: flex;
-                        flex-wrap: nowrap;
-                    }
-                    .tl_listing .operations > ul > li {
-                        flex-shrink: 1;
-                        min-width: 0;
-                        overflow: hidden;
-                    }
-                    .tl_listing .operations > ul > li:has(> .edit),
-                    .tl_listing .operations > ul > li:has(> .children),
-                    .tl_listing .operations > ul > li.operations-menu-container {
-                        flex-shrink: 0;
-                        overflow: visible;
-                    }
-                </style>';
+        if ('tl_settings' === $table || !isset($GLOBALS['TL_DCA'][$table])) {
+            return;
+        }
+
+        // CSS für das saubere Verhalten der Icon-Leiste bei Platzmangel einmalig im Backend injizieren
+        $this->injectBackendCss();
+
+        // 1. Nativen Zustand (vor Mutation) für diese Tabelle festhalten
+        $this->operationsService->snapshotTableOperations($table);
+
+        // 2. Konfigurierte Sichtbarkeit aus tl_settings lesen
+        $visibleOperations = $this->operationsService->getConfiguredVisibleOperations($table);
+
+        if (null === $visibleOperations) {
+            return;
+        }
+
+        // 3. Sichtbarkeit auf alle vorhandenen Operationen anwenden
+        $this->applyOperationsVisibility($table, $visibleOperations);
+
+        // 4. Falls andere Erweiterungen erst im config.onload_callback Operationen ergänzen,
+        //    Sichtbarkeit am Ende der onload-Kette nochmals anwenden.
+        $GLOBALS['TL_DCA'][$table]['config']['onload_callback']['gt_backend_buttons'] = function () use ($table): void {
+            $configured = $this->operationsService->getConfiguredVisibleOperations($table);
+
+            if (null !== $configured) {
+                $this->applyOperationsVisibility($table, $configured);
             }
-        }
-
-        // Prüfen, ob diese Tabelle konfiguriert ist
-        $fieldName = self::$reverseMap[$table] ?? null;
-
-        if (null === $fieldName) {
-            return;
-        }
-
-        // Konfiguration aus tl_settings lesen
-        $configValue = Config::get($fieldName);
-
-        if (empty($configValue)) {
-            return;
-        }
-
-        // Checkbox-Werte als serialisiertes Array lesen / deserialisieren
-        $primaryOperations = \Contao\StringUtil::deserialize($configValue, true);
-
-        if (empty($primaryOperations)) {
-            return;
-        }
-
-        // Operationen als primary markieren
-        $this->setPrimaryOperations($table, $primaryOperations);
+        };
     }
 
     /**
-     * Setzt 'primary' => true auf die gewünschten Operationen.
+     * Setzt 'primary' => true für gewünschte sichtbare Operationen und 'primary' => false
+     * für Operationen, die ins Dropdown-Menü verschoben werden sollen.
      *
-     * @param string   $table             Der Tabellenname (z.B. 'tl_page')
-     * @param string[] $primaryOperations Liste der Operationsnamen (z.B. ['copy', 'delete'])
+     * Hinweis zu Contao 5.7: Durch das explizite Setzen von booleschem false (statt unset)
+     * bleibt $has_primary im DataContainerOperationsBuilder true, sodass selbst beim
+     * Ausblenden ALLER Buttons das Dropdown-Menü korrekt angezeigt wird.
+     *
+     * @param string   $table             Der Tabellenname (z. B. 'tl_page' oder 'tl_my_extension')
+     * @param string[] $visibleOperations Liste der Operationsnamen, die direkt sichtbar sein sollen
      */
-    private function setPrimaryOperations(string $table, array $primaryOperations): void
+    private function applyOperationsVisibility(string $table, array $visibleOperations): void
     {
-        if (!isset($GLOBALS['TL_DCA'][$table]['list']['operations'])) {
+        if (!isset($GLOBALS['TL_DCA'][$table]['list']['operations']) || !\is_array($GLOBALS['TL_DCA'][$table]['list']['operations'])) {
             return;
         }
 
-        foreach ($primaryOperations as $operationName) {
-            if (
-                isset($GLOBALS['TL_DCA'][$table]['list']['operations'][$operationName])
-                && \is_array($GLOBALS['TL_DCA'][$table]['list']['operations'][$operationName])
-            ) {
-                $GLOBALS['TL_DCA'][$table]['list']['operations'][$operationName]['primary'] = true;
+        foreach ($GLOBALS['TL_DCA'][$table]['list']['operations'] as $operationName => &$operationConfig) {
+            if (!\is_array($operationConfig) || 'new' === $operationName) {
+                continue;
             }
+
+            $operationConfig['primary'] = \in_array($operationName, $visibleOperations, true);
         }
+
+        unset($operationConfig);
     }
 
     /**
-     * Gibt die unterstützten Tabellen und ihre Feldnamen zurück.
-     * Wird von der tl_settings DCA-Konfiguration verwendet.
+     * Injiziert das Backend-CSS einmalig pro Backend-Request über ScopeMatcher
+     * (Contao 5-kompatibel ohne entferntes TL_MODE).
+     */
+    private function injectBackendCss(): void
+    {
+        if (isset($GLOBALS['TL_HEAD']['gt_backend_buttons_css'])) {
+            return;
+        }
+
+        $request = $this->requestStack->getCurrentRequest();
+
+        if (null === $request || !$this->scopeMatcher->isBackendRequest($request)) {
+            return;
+        }
+
+        $GLOBALS['TL_HEAD']['gt_backend_buttons_css'] = '<style>
+            .tl_listing .operations > ul {
+                display: flex;
+                flex-wrap: nowrap;
+            }
+            .tl_listing .operations > ul > li {
+                flex-shrink: 1;
+                min-width: 0;
+                overflow: hidden;
+            }
+            .tl_listing .operations > ul > li:has(> .edit),
+            .tl_listing .operations > ul > li:has(> .children),
+            .tl_listing .operations > ul > li.operations-menu-container {
+                flex-shrink: 0;
+                overflow: visible;
+            }
+        </style>';
+    }
+
+    /**
+     * Gibt die klassischen Legacy-Tabellen und ihre Feldnamen zurück (Abwärtskompatibilität).
+     *
+     * @return array<string, string>
      */
     public static function getTableFieldMap(): array
     {
-        return self::TABLE_FIELD_MAP;
+        return BackendOperationsService::LEGACY_TABLE_FIELD_MAP;
     }
 }
