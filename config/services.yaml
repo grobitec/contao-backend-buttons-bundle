@@ -9,3 +9,7 @@ services:
             - '../src/ContaoManager/'
             - '../src/DependencyInjection/'
             - '../src/GrobitecBackendButtonsBundle.php'
+
+    Grobitec\ContaoBackendButtonsBundle\Service\BackendOperationsService:
+        arguments:
+            $resourceLocator: '@contao.resource_locator'
