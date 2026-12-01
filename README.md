@@ -6,7 +6,6 @@
 
 > Entwickelt von **Grobitec IT-Service Jürgen Witlake** | Version 1.0.0 <br>
 > Beratung und Fachexpertise durch **edm-service Marco Pracht** | [www.webdesign24.biz](https://www.webdesign24.biz/)
- 
 
 ---
 
@@ -19,10 +18,10 @@
 5. [Konfiguration](#konfiguration)
 6. [Deinstallation](#deinstallation)
 
- 
-
 ---
+
 ## Zweck dieser Erweiterung
+
 In **Contao 5.7** sind einige Backend-Operationen (wie Kopieren, Verschieben, Löschen oder Details anzeigen) nur noch in einem Dropdown&#8209;Menü zu finden. Das heißt es muss für viele Aktionen immer erst das Menü geöffnet werden. 
 Obwohl ich von der neuen LTS Version sehr begeistert bin, finde ich aus persönlichen Gewohnheitsgründen das Dropdown-Menü zwar modern, aber manchmal _etwas_ unpraktisch.  
 Daher habe ich mich entschlossen, eine Erweiterung zu schreiben, die diese Funktion wieder herstellt.
@@ -30,16 +29,22 @@ Daher habe ich mich entschlossen, eine Erweiterung zu schreiben, die diese Funkt
 Mit diesem Bundle wird das Contao-Backend um Einstellungen erweitert, die es ermöglichen, **ausgewählte Operationen wieder direkt als Icon&#8209;Buttons** in der Listenansicht anzuzeigen – ähnlich wie es in Contao 5.3 der Fall war.
 
 ---
+
 ## Vorschaubilder
 
 <!-- ![Bild 1 - Backend Ansicht - Standard](images/img_1.jpg) -->
-#### Ohne Erweiterung
-![Backend Ansicht - Standard](images/img_2.jpg)
-#### Mit Erweiterung 
-![Backend Ansicht - Sichtbare Operationen](images/img_3.jpg)
-#### Individuelle Einstellungsmöglichkeiten
-![Backend Ansicht - Einstellungen](images/img_4.jpg)
 
+#### Ohne Erweiterung
+
+![Backend Ansicht - Standard](images/img_2.jpg)
+
+#### Mit Erweiterung
+
+![Backend Ansicht - Sichtbare Operationen](images/img_3.jpg)
+
+#### Individuelle Einstellungsmöglichkeiten
+
+![Backend Ansicht - Einstellungen](images/img_4.jpg)
 
 ---
 
@@ -51,7 +56,7 @@ Mit diesem Bundle wird das Contao-Backend um Einstellungen erweitert, die es erm
 
 ---
 
-## Installation 
+## Installation
 
 ### über Packagist
 
@@ -69,21 +74,21 @@ Nach der Installation befinden sich die Einstellungen unter:
 
 Dort findet sich für jede unterstützte Tabelle eine Gruppe von Checkboxen:
 
-| Tabelle | Einstellungsfeld | Verfügbare Operationen |
-| --- | --- | --- |
-| Seiten <br>(`tl_page`) | Seiten | Kopieren, Kopieren mit Kindelementen, Verschieben, Löschen, Details, Versionen, Artikel |
-| Artikel <br>(`tl_article`) | Artikel | Kopieren, Verschieben, Löschen, Details, Versionen |
-| Inhaltselemente <br>(`tl_content`) | Inhaltselemente | Kopieren, Verschieben, Löschen, Details, Versionen |
-| Nachrichten <br>(`tl_news`) | Nachrichten | Kopieren, Verschieben, Löschen, Details, Versionen |
-| Events <br>(`tl_calendar_events`) | Events | Kopieren, Verschieben, Löschen, Details, Versionen |
-| Mitglieder <br>(`tl_member`) | Mitglieder | Kopieren, Löschen, Details, Versionen |
-| FAQ <br>(`tl_faq`) | FAQ | Kopieren, Verschieben, Löschen, Details, Versionen |
+| Tabelle                            | Einstellungsfeld | Verfügbare Operationen                                                                  |
+| ---------------------------------- | ---------------- | --------------------------------------------------------------------------------------- |
+| Seiten <br>(`tl_page`)             | Seiten           | Kopieren, Kopieren mit Kindelementen, Verschieben, Löschen, Details, Versionen, Artikel |
+| Artikel <br>(`tl_article`)         | Artikel          | Kopieren, Verschieben, Löschen, Details, Versionen                                      |
+| Inhaltselemente <br>(`tl_content`) | Inhaltselemente  | Kopieren, Verschieben, Löschen, Details, Versionen                                      |
+| Nachrichten <br>(`tl_news`)        | Nachrichten      | Kopieren, Verschieben, Löschen, Details, Versionen                                      |
+| Events <br>(`tl_calendar_events`)  | Events           | Kopieren, Verschieben, Löschen, Details, Versionen                                      |
+| Mitglieder <br>(`tl_member`)       | Mitglieder       | Kopieren, Löschen, Details, Versionen                                                   |
+| FAQ <br>(`tl_faq`)                 | FAQ              | Kopieren, Verschieben, Löschen, Details, Versionen                                      |
 
 **Hnweis: Einfach die gewünschten Checkboxen ankreuzen und die Einstellungen speichern**
 
 ---
 
-## Deinstallation 
+## Deinstallation
 
 ```bash
 composer remove grobitec/contao-backend-buttons-bundle
